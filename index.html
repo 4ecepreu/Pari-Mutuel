@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Pari-Mutuel — 10 ставок</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #0f172a;
+        color: white;
+        margin: 20px;
+    }
+    .container {
+        max-width: 900px;
+        margin: auto;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 20px 0;
+    }
+    th, td {
+        padding: 10px;
+        border: 1px solid #374151;
+        text-align: center;
+    }
+    th {
+        background: #1e293b;
+    }
+    input, select, button {
+        padding: 8px;
+        margin: 6px;
+        border-radius: 4px;
+        border: 1px solid #374151;
+        background: #111827;
+        color: white;
+    }
+    button {
+        background: #10b981;
+        border: none;
+        cursor: pointer;
+        font-weight: bold;
+    }
+    button:hover {
+        background: #059669;
+    }
+    .card {
+        background: #1e293b;
+        padding: 20px;
+        margin: 20px 0;
+        border-radius: 10px;
+    }
+    .stats {
+        font-size: 1.1em;
+        margin: 15px 0;
+        padding: 15px;
+        background: #111827;
+        border-radius: 6px;
+        line-height: 1.5;
+    }
+    .note {
+        color: #f59e0b;
+        margin-bottom: 15px;
+    }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Pari-Mutuel Тотализатор — 10 игроков/ставок</h2>
+    <p class="note">Вводишь имя и сумму ставки каждого участника → выбираешь результат → считаешь выплаты</p>
+
+    <div class="card">
+        <h3>Ставки участников</h3>
+        <table id="betsTable">
+            <thead>
+                <tr>
+                    <th>№</th>
+                    <th>Имя / Ник</th>
+                    <th>Ставка, ₸</th>
+                    <th>Исход</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- заполняется скриптом -->
+            </tbody>
+        </table>
+
+        <div style="text-align:center; margin:20px 0;">
+            <button onclick="startMatch()">Запустить матч и принять ставки</button>
+        </div>
+    </div>
+
+    <div class="card" id="resultCard" style="display:none;">
+        <h3>Результат матча</h3>
+        <select id="result">
+            <option value="">Выберите исход</option>
+            <option value="P1">П1 выиграл</option>
+            <option value="X">Ничья</option>
+            <option value="P2">П2 выиграл</option>
+        </select>
+        <input id="takeout" type="number" value="10" min="0" max="30" step="1" style="width:80px;">
+        % комиссия букмекера
+        <br><br>
+        <button onclick="calculatePayouts()">Посчитать выплаты</button>
+
+        <div id="resultStats" class="stats"></div>
+    </div>
+
+</div>
+
+<script>
+const outcomes = ["P1", "X", "P2"];
+
+let bets = Array(10).fill().map(() => ({
+    name: "",
+    stake: 0,
+    type: ""
+}));
+
+function initTable() {
+    const tbody = document.querySelector("#betsTable tbody");
+    tbody.innerHTML = "";
+
+    for (let i = 0; i < 10; i++) {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${i+1}</td>
+            <td><input type="text" id="name${i}" placeholder="Имя / ник" value="${bets[i].name}"></td>
+            <td><input type="number" id="stake${i}" min="0" step="1" placeholder="0" value="${bets[i].stake}"></td>
+            <td>
+                <select id="type${i}">
+                    <option value="">—</option>
+                    <option value="P1">П1</option>
+                    <option value="X">X</option>
+                    <option value="P2">П2</option>
+                </select>
+            </td>
+        `;
+        tbody.appendChild(row);
+    }
+}
+
+function readBets() {
+    for (let i = 0; i < 10; i++) {
+        bets[i].name  = document.getElementById(`name${i}`).value.trim() || `Игрок ${i+1}`;
+        bets[i].stake = parseFloat(document.getElementById(`stake${i}`).value) || 0;
+        bets[i].type  = document.getElementById(`type${i}`).value;
+    }
+}
+
+function startMatch() {
+    readBets();
+
+    const hasStakes = bets.some(b => b.stake > 0 && b.type);
+    if (!hasStakes) {
+        alert("Хотя бы одна ставка должна быть заполнена");
+        return;
+    }
+
+    document.getElementById("resultCard").style.display = "block";
+    window.scrollTo(0, document.body.scrollHeight);
+}
+
+function calculatePayouts() {
+    readBets();
+
+    const result = document.getElementById("result").value;
+    if (!result) {
+        alert("Выберите результат матча");
+        return;
+    }
+
+    const takeoutPercent = parseFloat(document.getElementById("takeout").value) / 100 || 0.10;
+
+    // Общий пул
+    const totalPool = bets.reduce((sum, b) => sum + (b.stake || 0), 0);
+    if (totalPool <= 0) {
+        alert("Нет ставок");
+        return;
+    }
+
+    // Комиссия
+    const commission = totalPool * takeoutPercent;
+    const distributable = totalPool - commission;
+
+    // Сумма ставок на победивший исход
+    const winningStakes = bets
+        .filter(b => b.type === result)
+        .reduce((sum, b) => sum + b.stake, 0);
+
+    const multiplier = winningStakes > 0 ? distributable / winningStakes : 0;
+
+    // Подсчёт выплат
+    let html = `
+        <strong>Результат: ${result}</strong><br>
+        Общий пул ставок: <b>${totalPool.toFixed(2)} ₸</b><br>
+        Комиссия букмекера (${(takeoutPercent*100).toFixed(0)}%): <b>${commission.toFixed(2)} ₸</b><br>
+        Фонд выплат: <b>${distributable.toFixed(2)} ₸</b><br>
+        Сумма ставок на ${result}: <b>${winningStakes.toFixed(2)} ₸</b><br>
+        Множитель: <b>${multiplier.toFixed(3)} ×</b><br><br>
+        <strong>Выплаты:</strong><br>
+    `;
+
+    let totalPayout = 0;
+    let winners = 0;
+
+    bets.forEach((b, i) => {
+        if (b.stake > 0) {
+            if (b.type === result) {
+                const payout = b.stake * multiplier;
+                totalPayout += payout;
+                winners++;
+                html += `${b.name}: ставка ${b.stake.toFixed(0)} → выплата <b>${payout.toFixed(2)} ₸</b><br>`;
+            } else {
+                html += `${b.name}: ставка ${b.stake.toFixed(0)} → проигрыш<br>`;
+            }
+        }
+    });
+
+    html += `<br>Победителей: <b>${winners}</b><br>`;
+    html += `Всего выплачено: <b>${totalPayout.toFixed(2)} ₸</b><br>`;
+    html += `Прибыль букмекера: <b>${commission.toFixed(2)} ₸</b>`;
+
+    document.getElementById("resultStats").innerHTML = html;
+}
+
+// Инициализация
+initTable();
+</script>
+</body>
+</html>
